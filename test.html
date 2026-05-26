@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Discord Bot - Complete Voice Channel Manager + Role Mentions</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container { max-width: 1400px; margin: 0 auto; display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+        .card { background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(10px); border-radius: 20px; padding: 20px; border: 1px solid rgba(255, 255, 255, 0.1); }
+        .full-width { grid-column: span 2; }
+        h1 { text-align: center; margin-bottom: 10px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+        h2 { color: #667eea; margin-bottom: 15px; font-size: 1.1em; border-left: 4px solid #667eea; padding-left: 10px; }
+        h3 { color: #fff; margin-bottom: 10px; font-size: 0.9em; }
+        .status { text-align: center; padding: 10px; border-radius: 10px; margin-bottom: 15px; }
+        .connected { background: #4CAF50; color: white; }
+        .disconnected { background: #f44336; color: white; }
+        button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white; border: none; padding: 8px 16px; border-radius: 8px;
+            cursor: pointer; margin: 5px; transition: all 0.3s;
+        }
+        button:hover { transform: translateY(-2px); }
+        .shake-btn { background: linear-gradient(135deg, #ff9800, #f44336); font-weight: bold; }
+        .user-list, .channel-list, .role-list { max-height: 250px; overflow-y: auto; margin: 10px 0; }
+        .user-item, .channel-item, .role-item {
+            display: flex; align-items: center; padding: 8px; margin: 5px 0;
+            background: #1a1a2e; border-radius: 8px; cursor: pointer;
+        }
+        .user-item:hover, .channel-item:hover, .role-item:hover { background: #16213e; }
+        .user-item.selected, .channel-item.selected { background: #667eea; }
+        .user-avatar { width: 35px; height: 35px; border-radius: 50%; background: #667eea; display: flex; align-items: center; justify-content: center; margin-right: 10px; font-weight: bold; }
+        .user-info { flex: 1; }
+        .user-name { font-weight: bold; color: white; font-size: 13px; }
+        .user-channel { font-size: 10px; color: #aaa; }
+        .checkbox-item { display: flex; align-items: center; padding: 8px; margin: 5px 0; background: #1a1a2e; border-radius: 8px; }
+        .checkbox-item input { margin-right: 10px; width: 18px; height: 18px; cursor: pointer; }
+        .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 15px 0; }
+        .stat-card { background: #1a1a2e; padding: 10px; border-radius: 8px; text-align: center; }
+        .stat-number { font-size: 20px; font-weight: bold; color: #667eea; }
+        .stat-label { font-size: 10px; color: #aaa; }
+        textarea { width: 100%; padding: 10px; margin: 10px 0; border-radius: 8px; background: #1a1a2e; border: 1px solid #667eea; color: white; min-height: 100px; resize: vertical; font-family: monospace; font-size: 13px; }
+        .duration-input { margin: 10px 0; }
+        .duration-input input { width: 100%; padding: 8px; border-radius: 8px; background: #1a1a2e; border: 1px solid #667eea; color: white; }
+        .event-log { background: #0a0a0e; border-radius: 10px; padding: 15px; max-height: 200px; overflow-y: auto; font-size: 11px; }
+        .event-item { background: #1a1a2e; margin: 5px 0; padding: 8px; border-radius: 6px; border-left: 3px solid #667eea; }
+        .tabs { display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 1px solid #667eea; padding-bottom: 10px; flex-wrap: wrap; }
+        .tab { cursor: pointer; padding: 8px 16px; border-radius: 8px; background: #1a1a2e; }
+        .tab.active { background: #667eea; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        
+        /* Role mention styles */
+        .role-badge {
+            display: inline-block;
+            background: #5865F2;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            margin: 2px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .role-badge:hover {
+            background: #4752c4;
+            transform: scale(1.05);
+        }
+        .mention-suggestions {
+            background: #1a1a2e;
+            border-radius: 8px;
+            margin-top: 5px;
+            padding: 5px;
+            max-height: 150px;
+            overflow-y: auto;
+            border: 1px solid #667eea;
+        }
+        .mention-suggestion {
+            padding: 5px 10px;
+            cursor: pointer;
+            border-radius: 5px;
+        }
+        .mention-suggestion:hover {
+            background: #667eea;
+        }
+        .message-container {
+            position: relative;
+        }
+        .role-color-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 8px;
+        }
+        .mention-btn {
+            background: #5865F2;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 10px;
+            margin-left: 5px;
+        }
+        @media (max-width: 768px) { .container { grid-template-columns: 1fr; } .full-width { grid-column: span 1; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card full-width">
+            <h1>🎤 Discord Bot - Complete Voice Channel Manager</h1>
+            <div id="status" class="status disconnected">🔴 Disconnected</div>
+            <div style="display: flex; gap: 10px;">
+                <input type="text" id="serverIdInput" placeholder="Server ID" value="1468949953740144815" style="flex:1; padding:10px; background:#1a1a2e; color:white; border:1px solid #667eea; border-radius:8px;">
+                <button onclick="updateServerId()">Update</button>
+                <button onclick="loadAllData()">🔄 Refresh All</button>
+            </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="card full-width">
+            <div class="tabs">
+                <div class="tab active" onclick="switchTab('shake')">🎲 Shake User</div>
+                <div class="tab" onclick="switchTab('message')">💬 Send Message</div>
+                <div class="tab" onclick="switchTab('roles')">👑 Role Mentions</div>
+                <div class="tab" onclick="switchTab('active')">👥 Active Users</div>
+            </div>
+
+            <!-- Tab 1: Shake User -->
+            <div id="shakeTab" class="tab-content active">
+                <div class="stats">
+                    <div class="stat-card"><div class="stat-number" id="selectedUserCount">0</div><div class="stat-label">Selected User</div></div>
+                    <div class="stat-card"><div class="stat-number" id="selectedChannelCount">0</div><div class="stat-label">Selected Channels</div></div>
+                    <div class="stat-card"><div class="stat-number" id="shakeStatus">Ready</div><div class="stat-label">Status</div></div>
+                </div>
+                
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                    <div>
+                        <h3>👤 Select User to Shake</h3>
+                        <div id="usersList" class="user-list"><div style="text-align:center; padding:20px;">Load data...</div></div>
+                    </div>
+                    <div>
+                        <h3>🎯 Select Voice Channels (2+)</h3>
+                        <div id="shakeChannelsList" class="channel-list"><div style="text-align:center; padding:20px;">Load data...</div></div>
+                    </div>
+                </div>
+                
+                <div class="duration-input"><label>⏱️ Duration (seconds):</label><input type="number" id="shakeDuration" value="10" min="3" max="60"></div>
+                <div class="duration-input"><label>🔄 Interval (seconds):</label><input type="number" id="shakeInterval" value="3" min="1" max="10"></div>
+                <button onclick="startShake()" id="shakeBtn" class="shake-btn" style="width:100%; padding:12px;" disabled>🎲 START SHAKING</button>
+            </div>
+
+            <!-- Tab 2: Send Message -->
+            <div id="messageTab" class="tab-content">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                    <div>
+                        <h3>📝 Select Channels (Voice & Text)</h3>
+                        <div id="messageChannelsList" class="channel-list" style="max-height:300px;"></div>
+                    </div>
+                    <div>
+                        <h3>👑 Quick Role Mentions</h3>
+                        <div id="quickRolesList" class="role-list" style="max-height:300px;"></div>
+                    </div>
+                </div>
+                
+                <div class="message-container">
+                    <h3>✏️ Message (Type @ to mention roles)</h3>
+                    <textarea id="messageInput" placeholder="Type your message here... Use @ to mention roles"></textarea>
+                    <div id="mentionSuggestions" class="mention-suggestions" style="display: none;"></div>
+                </div>
+                
+                <div style="margin-top: 10px;">
+                    <strong>📋 Role Tags (Click to insert):</strong>
+                    <div id="roleTags" style="margin-top: 8px; flex-wrap: wrap; display: flex; gap: 5px;"></div>
+                </div>
+                
+                <button onclick="sendMessage()" id="sendMsgBtn" style="width:100%; margin-top: 15px;">🚀 Send to Selected Channels</button>
+            </div>
+
+            <!-- Tab 3: Role Mentions -->
+            <div id="rolesTab" class="tab-content">
+                <div class="stats">
+                    <div class="stat-card"><div class="stat-number" id="mentionableCount">0</div><div class="stat-label">Mentionable Roles</div></div>
+                    <div class="stat-card"><div class="stat-number" id="allRolesCount">0</div><div class="stat-label">Total Roles</div></div>
+                </div>
+                
+                <h3>👑 Roles That Can Mention Anyone</h3>
+                <div id="mentionableRolesList" class="role-list" style="max-height: 300px;"></div>
+                
+                <h3 style="margin-top: 15px;">📋 All Server Roles</h3>
+                <div id="allRolesList" class="role-list" style="max-height: 300px;"></div>
+                
+                <div style="margin-top: 15px;">
+                    <input type="text" id="roleMessageInput" placeholder="Type message with role mentions..." style="width: 100%; padding: 10px; margin: 10px 0; background: #1a1a2e; border: 1px solid #667eea; color: white; border-radius: 8px;">
+                    <button onclick="copyRoleMessage()">📋 Copy Message with Mentions</button>
+                </div>
+            </div>
+
+            <!-- Tab 4: Active Users -->
+            <div id="activeTab" class="tab-content">
+                <div class="stats">
+                    <div class="stat-card"><div class="stat-number" id="activeTotal">0</div><div class="stat-label">Active Users</div></div>
+                    <div class="stat-card"><div class="stat-number" id="activeChannelsCount">0</div><div class="stat-label">Active Channels</div></div>
+                </div>
+                <div id="activeUsersDisplay" class="user-list"></div>
+                <button onclick="loadActiveUsers()" style="width:100%; margin-top:10px;">🔄 Refresh</button>
+            </div>
+        </div>
+
+        <!-- Event Log -->
+        <div class="card full-width">
+            <h2>📡 Event Log</h2>
+            <div id="eventLog" class="event-log"><div class="event-item">✨ Ready</div></div>
+            <button onclick="clearEvents()">🗑️ Clear</button>
+        </div>
+    </div>
+
+    <script>
+        let ws;
+        let currentServerId = "1468949953740144815";
+        let activeUsers = [];
+        let voiceChannels = [];
+        let textChannels = [];
+        let mentionableRoles = [];
+        let allRoles = [];
+        let selectedUserId = null;
+        let selectedChannelIds = [];
+        let currentMentionIndex = -1;
+        let mentionRoles = [];
+
+        function connect() {
+            ws = new WebSocket("ws://localhost:8000/ws");
+            ws.onopen = () => {
+                document.getElementById('status').innerHTML = '🟢 Connected';
+                document.getElementById('status').className = 'status connected';
+                addEvent('✅ Connected!');
+                loadAllData();
+            };
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                console.log(data);
+                
+                if (data.task === 'get_active_users_list') {
+                    if (data.status === 'success') {
+                        activeUsers = data.data.active_users;
+                        displayUsers(activeUsers);
+                        displayActiveUsers(activeUsers);
+                        addEvent(`📋 ${activeUsers.length} active users`);
+                    }
+                }
+                else if (data.task === 'get_all_channels') {
+                    if (data.status === 'success') {
+                        voiceChannels = data.data.voice_channels;
+                        textChannels = data.data.text_channels;
+                        displayShakeChannels(voiceChannels);
+                        displayMessageChannels([...voiceChannels, ...textChannels]);
+                        addEvent(`🎤 ${voiceChannels.length} voice, ${textChannels.length} text channels`);
+                    }
+                }
+                else if (data.task === 'get_mentionable_roles') {
+                    if (data.status === 'success') {
+                        mentionableRoles = data.data.roles;
+                        displayMentionableRoles(mentionableRoles);
+                        displayQuickRoles(mentionableRoles);
+                        displayRoleTags(mentionableRoles);
+                        document.getElementById('mentionableCount').innerText = data.data.total_roles;
+                        addEvent(`👑 ${mentionableRoles.length} mentionable roles found`);
+                    }
+                }
+                else if (data.task === 'get_all_roles') {
+                    if (data.status === 'success') {
+                        allRoles = data.data.roles;
+                        displayAllRoles(allRoles);
+                        document.getElementById('allRolesCount').innerText = data.data.total_roles;
+                    }
+                }
+                else if (data.task === 'shake_single_user') {
+                    if (data.status === 'success') {
+                        addEvent(`✅ ${data.data.user_name} shaken ${data.data.total_moves} times!`, 'success');
+                        document.getElementById('shakeStatus').innerText = 'Complete';
+                        loadAllData();
+                    } else {
+                        addEvent(`❌ ${data.message}`, 'error');
+                        document.getElementById('shakeStatus').innerText = 'Failed';
+                    }
+                }
+                else if (data.task === 'send_to_multiple_channels') {
+                    if (data.status === 'success') {
+                        addEvent(`✅ Sent to ${data.data.sent_to} channels!`, 'success');
+                    } else {
+                        addEvent(`❌ ${data.message}`, 'error');
+                    }
+                }
+                else if (data.task === 'get_active_users') {
+                    if (data.status === 'success') {
+                        document.getElementById('activeTotal').innerText = data.data.total_active;
+                        document.getElementById('activeChannelsCount').innerText = data.data.active_channels;
+                    }
+                }
+            };
+            ws.onclose = () => {
+                document.getElementById('status').innerHTML = '🔴 Disconnected';
+                document.getElementById('status').className = 'status disconnected';
+                setTimeout(connect, 3000);
+            };
+        }
+
+        function loadAllData() {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ task: "get_active_users_list", server_id: currentServerId }));
+                ws.send(JSON.stringify({ task: "get_all_channels", server_id: currentServerId }));
+                ws.send(JSON.stringify({ task: "get_mentionable_roles", server_id: currentServerId }));
+                ws.send(JSON.stringify({ task: "get_all_roles", server_id: currentServerId }));
+                ws.send(JSON.stringify({ task: "get_active_users", server_id: currentServerId }));
+            }
+        }
+
+        function loadActiveUsers() {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ task: "get_active_users", server_id: currentServerId }));
+                ws.send(JSON.stringify({ task: "get_active_users_list", server_id: currentServerId }));
+            }
+        }
+
+        // ============ SHAKE TAB ============
+        function displayUsers(users) {
+            const container = document.getElementById('usersList');
+            if (!users.length) { container.innerHTML = '<div style="text-align:center; padding:20px;">No users in voice channels</div>'; return; }
+            container.innerHTML = '';
+            users.forEach(user => {
+                const div = document.createElement('div');
+                div.className = 'user-item' + (selectedUserId === user.id ? ' selected' : '');
+                div.innerHTML = `<div class="user-avatar">${user.name.charAt(0).toUpperCase()}</div><div class="user-info"><div class="user-name">${user.name}</div><div class="user-channel">${user.current_channel}</div></div>`;
+                div.onclick = () => selectUser(user.id, user.name);
+                container.appendChild(div);
+            });
+        }
+
+        function displayShakeChannels(channels) {
+            const container = document.getElementById('shakeChannelsList');
+            if (!channels.length) { container.innerHTML = '<div style="text-align:center; padding:20px;">No voice channels</div>'; return; }
+            container.innerHTML = '';
+            channels.forEach(ch => {
+                const div = document.createElement('div');
+                div.className = 'channel-item' + (selectedChannelIds.includes(ch.id) ? ' selected' : '');
+                div.innerHTML = `<span>🔊 ${ch.name}</span><span style="margin-left:auto; font-size:10px;">${ch.members_connected} members</span>`;
+                div.onclick = () => toggleShakeChannel(ch.id, ch.name);
+                container.appendChild(div);
+            });
+        }
+
+        function selectUser(userId, userName) {
+            selectedUserId = userId;
+            document.getElementById('selectedUserCount').innerText = '1';
+            document.getElementById('shakeStatus').innerText = 'Ready';
+            updateShakeButton();
+            document.querySelectorAll('#usersList .user-item').forEach(el => el.classList.remove('selected'));
+            event.target.closest('.user-item')?.classList.add('selected');
+            addEvent(`👤 Selected: ${userName}`);
+        }
+
+        function toggleShakeChannel(channelId, channelName) {
+            if (selectedChannelIds.includes(channelId)) {
+                selectedChannelIds = selectedChannelIds.filter(id => id !== channelId);
+                addEvent(`❌ Removed: ${channelName}`);
+            } else {
+                selectedChannelIds.push(channelId);
+                addEvent(`✅ Added: ${channelName}`);
+            }
+            document.getElementById('selectedChannelCount').innerText = selectedChannelIds.length;
+            updateShakeButton();
+            displayShakeChannels(voiceChannels);
+        }
+
+        function updateShakeButton() {
+            const btn = document.getElementById('shakeBtn');
+            if (selectedUserId && selectedChannelIds.length >= 2) {
+                btn.disabled = false;
+                btn.innerHTML = `🎲 SHAKE USER BETWEEN ${selectedChannelIds.length} CHANNELS`;
+            } else {
+                btn.disabled = true;
+                btn.innerHTML = selectedUserId ? `❌ Need ${2 - selectedChannelIds.length} more channels` : '❌ Select a user first';
+            }
+        }
+
+        function startShake() {
+            if (!selectedUserId) { addEvent('❌ Select a user!', 'error'); return; }
+            if (selectedChannelIds.length < 2) { addEvent('❌ Select at least 2 channels!', 'error'); return; }
+            const duration = parseInt(document.getElementById('shakeDuration').value);
+            const interval = parseInt(document.getElementById('shakeInterval').value);
+            addEvent(`🎲 Shaking for ${duration}s...`, 'success');
+            document.getElementById('shakeStatus').innerText = 'Shaking...';
+            ws.send(JSON.stringify({
+                task: "shake_single_user",
+                server_id: currentServerId,
+                user_id: selectedUserId,
+                channel_ids: selectedChannelIds,
+                duration: duration,
+                interval: interval
+            }));
+        }
+
+        // ============ MESSAGE TAB ============
+        function displayMessageChannels(channels) {
+            const container = document.getElementById('messageChannelsList');
+            container.innerHTML = '';
+            channels.forEach(ch => {
+                const div = document.createElement('div');
+                div.className = 'checkbox-item';
+                const typeIcon = ch.type === 'voice' ? '🔊' : '💬';
+                div.innerHTML = `<input type="checkbox" value="${ch.id}" id="msg_${ch.id}"><label for="msg_${ch.id}" style="flex:1; cursor:pointer;">${typeIcon} ${ch.name}</label>`;
+                container.appendChild(div);
+            });
+        }
+
+        function displayQuickRoles(roles) {
+            const container = document.getElementById('quickRolesList');
+            container.innerHTML = '';
+            roles.slice(0, 10).forEach(role => {
+                const div = document.createElement('div');
+                div.className = 'role-item';
+                const color = role.color !== '#000000' ? role.color : '#5865F2';
+                div.innerHTML = `
+                    <div style="width:12px; height:12px; border-radius:50%; background:${color}; margin-right:10px;"></div>
+                    <span style="flex:1;">${role.name}</span>
+                    <span class="mention-btn" onclick="insertMention('${role.mention}')">@</span>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function displayRoleTags(roles) {
+            const container = document.getElementById('roleTags');
+            container.innerHTML = '';
+            roles.forEach(role => {
+                const badge = document.createElement('span');
+                badge.className = 'role-badge';
+                const color = role.color !== '#000000' ? role.color : '#5865F2';
+                badge.style.background = color;
+                badge.innerHTML = `@${role.name}`;
+                badge.onclick = () => insertMention(role.mention);
+                container.appendChild(badge);
+            });
+        }
+
+        function insertMention(mention) {
+            const textarea = document.getElementById('messageInput');
+            const start = textarea.selectionStart;
+            const end = textarea.selectionEnd;
+            const text = textarea.value;
+            const newText = text.substring(0, start) + mention + ' ' + text.substring(end);
+            textarea.value = newText;
+            textarea.focus();
+            textarea.selectionStart = start + mention.length + 1;
+            textarea.selectionEnd = start + mention.length + 1;
+            addEvent(`📌 Inserted mention: ${mention}`);
+        }
+
+        // Role mention autocomplete
+        function setupMentionAutocomplete() {
+            const textarea = document.getElementById('messageInput');
+            const suggestionsDiv = document.getElementById('mentionSuggestions');
+            
+            textarea.addEventListener('input', function(e) {
+                const value = this.value;
+                const cursorPos = this.selectionStart;
+                const textBeforeCursor = value.substring(0, cursorPos);
+                const lastAtIndex = textBeforeCursor.lastIndexOf('@');
+                
+                if (lastAtIndex !== -1 && (lastAtIndex === 0 || textBeforeCursor[lastAtIndex - 1] === ' ' || textBeforeCursor[lastAtIndex - 1] === '\n')) {
+                    const searchTerm = textBeforeCursor.substring(lastAtIndex + 1).toLowerCase();
+                    const matchingRoles = mentionableRoles.filter(role => 
+                        role.name.toLowerCase().includes(searchTerm)
+                    ).slice(0, 5);
+                    
+                    if (matchingRoles.length > 0 && searchTerm.length > 0) {
+                        suggestionsDiv.style.display = 'block';
+                        suggestionsDiv.innerHTML = '';
+                        matchingRoles.forEach(role => {
+                            const div = document.createElement('div');
+                            div.className = 'mention-suggestion';
+                            const color = role.color !== '#000000' ? role.color : '#5865F2';
+                            div.innerHTML = `<div style="width:12px; height:12px; border-radius:50%; background:${color}; display:inline-block; margin-right:8px;"></div>${role.name}`;
+                            div.onclick = () => {
+                                const newText = value.substring(0, lastAtIndex) + role.mention + ' ' + value.substring(cursorPos);
+                                textarea.value = newText;
+                                suggestionsDiv.style.display = 'none';
+                                textarea.focus();
+                            };
+                            suggestionsDiv.appendChild(div);
+                        });
+                    } else {
+                        suggestionsDiv.style.display = 'none';
+                    }
+                } else {
+                    suggestionsDiv.style.display = 'none';
+                }
+            });
+            
+            textarea.addEventListener('blur', () => {
+                setTimeout(() => { suggestionsDiv.style.display = 'none'; }, 200);
+            });
+        }
+
+        function sendMessage() {
+            const selected = [];
+            document.querySelectorAll('#messageChannelsList input:checked').forEach(cb => selected.push(cb.value));
+            if (!selected.length) { addEvent('❌ Select channels!', 'error'); return; }
+            const message = document.getElementById('messageInput').value.trim();
+            if (!message) { addEvent('❌ Enter message!', 'error'); return; }
+            ws.send(JSON.stringify({
+                task: "send_to_multiple_channels",
+                server_id: currentServerId,
+                channel_ids: selected,
+                message: message
+            }));
+            addEvent(`📤 Sending to ${selected.length} channels...`);
+        }
+
+        // ============ ROLES TAB ============
+        function displayMentionableRoles(roles) {
+            const container = document.getElementById('mentionableRolesList');
+            container.innerHTML = '';
+            roles.forEach(role => {
+                const div = document.createElement('div');
+                div.className = 'role-item';
+                const color = role.color !== '#000000' ? role.color : '#5865F2';
+                div.innerHTML = `
+                    <div style="width:12px; height:12px; border-radius:50%; background:${color}; margin-right:10px;"></div>
+                    <div style="flex:1;">
+                        <strong>${role.name}</strong>
+                        <span style="font-size:10px; color:#aaa; margin-left:8px;">${role.member_count} members</span>
+                        <div style="font-size:10px; color:#aaa;">Mention: ${role.mention}</div>
+                    </div>
+                    <button onclick="copyToClipboard('${role.mention}')" style="padding:2px 8px;">📋 Copy</button>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function displayAllRoles(roles) {
+            const container = document.getElementById('allRolesList');
+            container.innerHTML = '';
+            roles.forEach(role => {
+                const div = document.createElement('div');
+                div.className = 'role-item';
+                const color = role.color !== '#000000' ? role.color : '#5865F2';
+                const mentionableBadge = role.mentionable ? '<span style="background:#4CAF50; padding:2px 6px; border-radius:10px; font-size:9px; margin-left:8px;">Mentionable</span>' : '';
+                const canMentionAll = role.can_mention_everyone ? '<span style="background:#ff9800; padding:2px 6px; border-radius:10px; font-size:9px; margin-left:8px;">@everyone</span>' : '';
+                div.innerHTML = `
+                    <div style="width:12px; height:12px; border-radius:50%; background:${color}; margin-right:10px;"></div>
+                    <div style="flex:1;">
+                        <strong>${role.name}</strong>
+                        ${mentionableBadge}
+                        ${canMentionAll}
+                        <div style="font-size:10px; color:#aaa; margin-top:3px;">ID: ${role.id} | Members: ${role.member_count}</div>
+                    </div>
+                    <button onclick="copyToClipboard('${role.mention}')" style="padding:2px 8px;">📋 Copy</button>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function copyToClipboard(text) {
+            navigator.clipboard.writeText(text);
+            addEvent(`📋 Copied: ${text}`, 'success');
+        }
+
+        function copyRoleMessage() {
+            const message = document.getElementById('roleMessageInput').value;
+            if (message) {
+                navigator.clipboard.writeText(message);
+                addEvent(`📋 Message copied to clipboard!`, 'success');
+            } else {
+                addEvent(`❌ Enter a message first!`, 'error');
+            }
+        }
+
+        function displayActiveUsers(users) {
+            const container = document.getElementById('activeUsersDisplay');
+            if (!users.length) { container.innerHTML = '<div style="text-align:center; padding:20px;">No active users</div>'; return; }
+            container.innerHTML = '';
+            users.forEach(user => {
+                const div = document.createElement('div');
+                div.className = 'user-item';
+                div.innerHTML = `<div class="user-avatar">${user.name.charAt(0).toUpperCase()}</div><div class="user-info"><div class="user-name">${user.name}</div><div class="user-channel">${user.current_channel}</div></div>`;
+                container.appendChild(div);
+            });
+        }
+
+        function updateServerId() {
+            currentServerId = document.getElementById('serverIdInput').value.trim();
+            addEvent(`🔄 Server ID: ${currentServerId}`);
+            selectedUserId = null;
+            selectedChannelIds = [];
+            loadAllData();
+        }
+
+        function switchTab(tab) {
+            document.querySelectorAll('.tab').forEach((t, i) => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            if (tab === 'shake') {
+                document.querySelector('.tabs .tab:first-child').classList.add('active');
+                document.getElementById('shakeTab').classList.add('active');
+            } else if (tab === 'message') {
+                document.querySelector('.tabs .tab:nth-child(2)').classList.add('active');
+                document.getElementById('messageTab').classList.add('active');
+                setupMentionAutocomplete();
+            } else if (tab === 'roles') {
+                document.querySelector('.tabs .tab:nth-child(3)').classList.add('active');
+                document.getElementById('rolesTab').classList.add('active');
+            } else if (tab === 'active') {
+                document.querySelector('.tabs .tab:nth-child(4)').classList.add('active');
+                document.getElementById('activeTab').classList.add('active');
+                loadActiveUsers();
+            }
+        }
+
+        function addEvent(message, type = 'info') {
+            const logDiv = document.getElementById('eventLog');
+            const div = document.createElement('div');
+            div.className = 'event-item';
+            div.style.borderLeftColor = type === 'error' ? '#f44336' : (type === 'success' ? '#4CAF50' : '#667eea');
+            div.innerHTML = `<strong>${new Date().toLocaleTimeString()}</strong><br>${message}`;
+            logDiv.insertBefore(div, logDiv.firstChild);
+            while (logDiv.children.length > 50) logDiv.removeChild(logDiv.lastChild);
+        }
+
+        function clearEvents() { document.getElementById('eventLog').innerHTML = '<div class="event-item">✨ Cleared!</div>'; }
+
+        connect();
+    </script>
+</body>
+</html>
